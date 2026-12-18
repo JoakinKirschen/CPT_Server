@@ -55,6 +55,20 @@ return [
         check(is_file($dir . '/schema-.._.._x_y.ok') && !is_file(dirname($dir, 2) . '/x y.ok'));
     },
 
+    'migration 009 reads the cone type, method and contractor of the uploads stored before' => function (): void {
+        $t = new TestApp();
+        $alice = $t->keys->create('alice');
+        $gef = upload_gef_with(['#COMPANYID= Sondeerbedrijf Test', '#MEASUREMENTTEXT= 4, M4 CPT-M'], 3);
+        $id = $t->postJson('/cpt', $alice, ['name' => 'S1', 'content' => $gef])->data()['id'];
+        // The database as 1.13.0 left it: migration 009 not applied.
+        $t->pdo->exec('ALTER TABLE private_cpts DROP COLUMN cone_type, DROP COLUMN cpt_method, DROP COLUMN contractor');
+        $t->pdo->exec("DELETE FROM schema_migrations WHERE version = '009_upload_test_details'");
+        $dir = sys_get_temp_dir() . '/cptlib-state-' . getmypid() . '-' . bin2hex(random_bytes(4));
+        same(['009_upload_test_details'], (new Migrator($t->pdo, dirname(__DIR__) . '/migrations', new FixedClock()))->ensure('9.9.0', $dir));
+        $row = $t->pdo->query("SELECT cone_type, cpt_method, contractor, encoding FROM private_cpts WHERE public_id = '{$id}'")->fetch(PDO::FETCH_ASSOC);
+        same(['M4', 'CPT-M', 'Sondeerbedrijf Test'], [$row['cone_type'], $row['cpt_method'], $row['contractor']], 'read from the stored text (' . $row['encoding'] . ')');
+    },
+
     'while another request migrates, a request waits, and gives up without marking the version done' => function (): void {
         $pdo = fresh_database();
         $other = CptLibrary\Database::connect(test_config());
