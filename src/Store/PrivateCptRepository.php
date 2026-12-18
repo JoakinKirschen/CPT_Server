@@ -7,6 +7,7 @@ namespace CptLibrary\Store;
 use CptLibrary\Auth\User;
 use CptLibrary\Clock;
 use CptLibrary\CptReadings;
+use CptLibrary\GefDetails;
 use CptLibrary\PrivateCptInput;
 use DateTimeImmutable;
 use PDO;
@@ -45,15 +46,18 @@ final class PrivateCptRepository
             return [$existing, false];
         }
         [$encoding, $stored] = Content::encode($input->content);
+        $details = GefDetails::read($input->format, $input->content);
         $publicId = 'p-' . bin2hex(random_bytes(8));
         $insert = $this->pdo->prepare(
             'INSERT INTO private_cpts (public_id, owner_id, name, format, visibility, data_origin, sha256, byte_length, encoding, content, latitude, longitude,
-                                       location_method, location_accuracy_m, location_text, test_date, row_count, depth_min_m, depth_max_m, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                                       location_method, location_accuracy_m, location_text, test_date, cone_type, cpt_method, contractor,
+                                       row_count, depth_min_m, depth_max_m, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $values = [
             $publicId, $owner->id, $input->name, $input->format, $input->visibility, $input->origin, $sha, strlen($input->content), $encoding, $stored,
             $input->latitude, $input->longitude, $input->locationMethod, $input->locationAccuracy, $input->locationText, $input->testDate,
+            $details->coneType, $details->method, $details->contractor,
             $readings->rowCount(), $readings->depthMin(), $readings->depthMax(), Clock::sql($now),
         ];
         foreach ($values as $index => $value) {
@@ -85,6 +89,25 @@ final class PrivateCptRepository
         $statement->execute(array_merge([$publicId], $parameters));
         $row = $statement->fetch();
         return $row ? self::shape($row, $withContent) : null;
+    }
+
+    /**
+     * Reads the cone type, method and contractor (1.14.0) of every GEF
+     * upload from its stored text: once after migration 009, for the
+     * uploads stored before, and by bin/reindex.php. The text is not
+     * touched. Returns how many uploads were read.
+     */
+    public function readTestDetails(): int
+    {
+        $rows = $this->pdo->query("SELECT id, format, encoding, content FROM private_cpts WHERE format = 'gef'");
+        $update = $this->pdo->prepare('UPDATE private_cpts SET cone_type = ?, cpt_method = ?, contractor = ? WHERE id = ?');
+        $count = 0;
+        foreach ($rows->fetchAll() as $row) {
+            $details = GefDetails::read((string)$row['format'], Content::decode((string)$row['content'], (string)$row['encoding']));
+            $update->execute([$details->coneType, $details->method, $details->contractor, (int)$row['id']]);
+            $count++;
+        }
+        return $count;
     }
 
     public function delete(User $owner, string $publicId): bool

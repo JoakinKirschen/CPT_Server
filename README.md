@@ -235,6 +235,17 @@ Content-Type: application/json
   `possibleDuplicates` and in the `near` search.
 - `testDate` is the date of the test (`YYYY-MM-DD`). It is optional, but
   the answer warns when it is missing because it helps to find duplicates.
+- **Cone type, method and contractor** (1.14.0) are not fields of the body:
+  the server reads them from the GEF header when it stores the upload.
+  `#MEASUREMENTTEXT= 4, <cone> <method>` gives the cone type (for example
+  `E`, `M2`, or the text as written) and the method (`CPT-E`, `CPT-U` or
+  `CPT-M`, when the text names one), and the first part of
+  `#COMPANYID= <name>, …` the contractor. Structural Canvas writes both
+  lines. Each is `null` when the header names none, and always for a CSV.
+  Every answer that summarises an upload gives them as `coneType`, `method`
+  and `contractor` (the upload answer, `GET /cpt/{id}` and `near`).
+  Uploads stored before 1.14.0 are read once when the release applies its
+  migration; `php bin/reindex.php` reads them again.
 - The limit is 3 MB of text (kept under PHP's `post_max_size` of 8 MB,
   because JSON escaping can nearly double the size). A body that carries
   `dovId`, `url` or `sourceUrl` is refused.
@@ -265,7 +276,8 @@ uploads by hand.
 ```json
 { "kind": "upload", "private": false, "visibility": "library", "origin": "file", "id": "p-…",
   "name": "Site A – S1", "owner": "joakin", "format": "gef", "sha256": "…", "bytes": 5321,
-  "createdAt": "…", "testDate": "2025-03-04", "rowCount": 412, "finalDepth": 20.6,
+  "createdAt": "…", "testDate": "2025-03-04", "coneType": "E", "method": "CPT-U",
+  "contractor": "Sondeerbedrijf X", "rowCount": 412, "finalDepth": 20.6,
   "position": { "latitude": 51.05, "longitude": 3.72 },
   "location": { "method": "street", "accuracyM": 250, "text": "Kerkstraat, 9000 Gent" },
   "duplicate": false, "warnings": [],
@@ -529,7 +541,7 @@ them.
 ```
 public/            index.php + .htaccess: the only files under public_html
 src/               the application (namespace CptLibrary)
-bin/               setup (no-SSH first run), migrate, keys, backup (cron), cleanup (cron), seed-dov (cron, 1.7.0), reindex
+bin/               setup (no-SSH first run), migrate, keys, backup (cron), cleanup (cron), seed-dov (cron, 1.7.0), reindex (also the uploads' cone type, method and contractor, 1.14.0)
 migrations/        SQL schema, applied in order: by the library at the first request of a new version (1.9.0), or by bin/migrate.php
 config/            config.example.php (the real config.php is not committed)
 tests/             php tests/run.php
@@ -613,7 +625,9 @@ answer, `GET /cpt/{id}`, possible duplicates and the `near` search, and
 short enough for the database column). Since 1.5.0 they cover favourite
 boreholes (who may set and clear them, everyone reads them, the lookup's
 limits, the mark in the borehole's answer and in `near`, one mark per
-borehole), and since 1.6.0 library uploads without a key (read and listed
+borehole), since 1.14.0 an upload's cone type, method and contractor (read
+from its GEF header, in the upload answer, `GET /cpt/{id}` and `near`, none
+for a CSV, and migration 009 reading the uploads stored before), and since 1.6.0 library uploads without a key (read and listed
 in `near`, never a private or group one, never deleted). Since 1.7.0 they
 cover the seeder (the WFS query and the ids it reads, new objects fetched
 through the service under the seeder's user with pauses, objects held or

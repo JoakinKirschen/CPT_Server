@@ -281,6 +281,28 @@ return [
         same('"origin" must be "file", "pdf-table", "pdf-plot", "image-plot" or "ai-table".', $refused->data()['message']);
     },
 
+    // ---- uploads: cone type, method and contractor (1.14.0) ----------------
+
+    'an upload names the cone type, method and contractor its GEF header gives' => function (): void {
+        $t = new TestApp();
+        $alice = $t->keys->create('alice');
+        [$lat, $lon] = point();
+        $where = ['visibility' => 'library', 'latitude' => $lat, 'longitude' => $lon, 'location' => ['method' => 'survey']];
+        $gef = upload_gef_with(['#COMPANYID= Sondeerbedrijf Test, 0123, 32', '#MEASUREMENTTEXT= 4, E CPT-U'], 1);
+        $response = upload($t, $alice, $gef, $where);
+        same(201, $response->status, $response->body);
+        $details = static fn(array $data): array => [$data['coneType'], $data['method'], $data['contractor']];
+        same(['E', 'CPT-U', 'Sondeerbedrijf Test'], $details($response->data()), 'the upload answer');
+        same(['E', 'CPT-U', 'Sondeerbedrijf Test'], $details($t->get('/cpt/' . $response->data()['id'], null)->data()), 'GET /cpt/{id}');
+        same(['E', 'CPT-U', 'Sondeerbedrijf Test'], $details($t->get('/cpt', null, ['near' => "{$lat},{$lon}", 'radius' => '50'])->data()['uploads'][0]), 'near');
+        same($gef, $t->get('/cpt/' . $response->data()['id'], null)->data()['content'], 'the text is stored as sent');
+        $plain = upload($t, $alice, upload_gef(20, 2.0, 2));
+        same([null, null, null], $details($plain->data()), 'a GEF that names none');
+        $csv = upload($t, $alice, implode("\n", array_map(static fn(int $i): string => ($i * 0.2) . ';' . (2 + $i / 10) . ';0.04', range(1, 12))), ['format' => 'csv']);
+        same(201, $csv->status, $csv->body);
+        same([null, null, null], $details($csv->data()), 'a CSV has no header to read');
+    },
+
     // ---- the reader ------------------------------------------------------
 
     'the readings are read from GEF columns and CSV, in MPa' => function (): void {

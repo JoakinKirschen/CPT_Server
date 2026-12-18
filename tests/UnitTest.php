@@ -211,6 +211,20 @@ return [
         same(FetchResult::OK, BoreholeXml::classify($unwrapped, '2016-180001', $i), 'without the <interpretaties> wrapper');
     },
 
+    'the cone type, method and contractor are read from a GEF header only' => function (): void {
+        $read = static function (string $header, string $format = 'gef'): array {
+            $details = CptLibrary\GefDetails::read($format, "#GEFID= 1, 1, 0\r\n{$header}#EOH=\r\n0.2;2.0;!\r\n#COMPANYID= After the header\r\n");
+            return [$details->coneType, $details->method, $details->contractor];
+        };
+        same(['E', 'CPT-U', 'Sondeerbedrijf Test'], $read("#COMPANYID= Sondeerbedrijf Test, 0123, 32\r\n#MEASUREMENTTEXT= 4, E CPT-U\r\n"));
+        same(['M2', 'CPT-M', null], $read("#MEASUREMENTTEXT= 4, M2 cpt-m, conus\r\n"), 'the method in any case; after a comma is not the cone');
+        same(['elektrische conus', null, null], $read("#MEASUREMENTTEXT= 4, elektrische conus\r\n"), 'a cone type as written');
+        same([null, 'CPT-E', null], $read("#MEASUREMENTTEXT= 4, CPT-E\r\n"), 'a method alone');
+        same([null, null, null], $read("#MEASUREMENTTEXT= 5, grondwater\r\n#COMPANYID= , 0123\r\n"), 'another text, an empty company');
+        same([null, null, null], $read("#COMPANYID= X\r\n", 'csv'), 'a CSV is not read');
+        same(200, mb_strlen((string)CptLibrary\GefDetails::read('gef', "#GEFID= 1\r\n#COMPANYID= " . str_repeat('é', 300) . "\r\n#EOH=\r\n")->contractor), 'cut to the column');
+    },
+
     'a borehole name and position are read from its XML' => function (): void {
         $document = CptXml::load(borehole_xml(0, '2016-122561', 152000.0, 212000.0));
         same('kb00d000w-B1', BoreholeXml::name($document, DovKind::Borehole));

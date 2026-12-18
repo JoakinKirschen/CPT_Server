@@ -622,6 +622,10 @@ final class App
             'bytes' => (int)$row['byte_length'],
             'createdAt' => Clock::iso($row['created_at']),
             'testDate' => $row['test_date'],
+            // From the GEF header (1.14.0); null when it names none.
+            'coneType' => $row['cone_type'] ?? null,
+            'method' => $row['cpt_method'] ?? null,
+            'contractor' => $row['contractor'] ?? null,
             'rowCount' => $row['row_count'] === null ? null : (int)$row['row_count'],
             'finalDepth' => $row['depth_max_m'] === null ? null : (float)$row['depth_max_m'],
             'position' => $row['latitude'] === null ? null : ['latitude' => (float)$row['latitude'], 'longitude' => (float)$row['longitude']],

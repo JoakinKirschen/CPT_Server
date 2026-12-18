@@ -29,9 +29,29 @@ final class Migrator
             }
             $this->pdo->prepare('INSERT IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)')
                 ->execute([$version, Clock::sql($this->clock->now())]);
+            $this->after($version);
             $applied[] = $version;
         }
         return $applied;
+    }
+
+    /**
+     * What a migration needs done in PHP once its SQL is applied. 009
+     * (1.14.0): the cone type, method and contractor of the uploads stored
+     * before, read from their GEF text, which SQL cannot (it may be
+     * gzipped). A failure is logged and does not stop the release:
+     * bin/reindex.php reads them again.
+     */
+    private function after(string $version): void
+    {
+        if ($version !== '009_upload_test_details') {
+            return;
+        }
+        try {
+            (new Store\PrivateCptRepository($this->pdo))->readTestDetails();
+        } catch (\Throwable $e) {
+            error_log('CPT library: the uploads\' cone type, method and contractor were not read (run bin/reindex.php): ' . $e->getMessage());
+        }
     }
 
     /**

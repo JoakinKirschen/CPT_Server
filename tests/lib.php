@@ -182,6 +182,12 @@ function interpretation_xml(int $variant = 0, string $id = '2016-180001', string
  * apart from 0.2 m, qc rising from $qc MPa, fs 0.04 MPa; $variant changes
  * the qc so the hash differs.
  */
+/** upload_gef() with header lines added before #EOH (1.14.0: #MEASUREMENTTEXT= 4, #COMPANYID). */
+function upload_gef_with(array $headerLines, int $variant = 0): string
+{
+    return str_replace("#EOH=\r\n", implode("\r\n", $headerLines) . "\r\n#EOH=\r\n", upload_gef(20, 2.0, $variant));
+}
+
 function upload_gef(int $rows = 20, float $qc = 2.0, int $variant = 0): string
 {
     $lines = [
